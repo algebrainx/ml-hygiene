@@ -141,6 +141,8 @@ docker run --rm -v "$PWD:/work" ghcr.io/algebrainx/ml-hygiene .
 ```
 
 The image contains only Python and this tool, runs as a non-root user and needs no network access.
+
+**Windows:** in PowerShell write `${PWD}` instead of `$PWD`. In Git Bash set `MSYS_NO_PATHCONV=1` and mount `$(pwd -W)`, otherwise Docker may mount an empty folder.
 Build it yourself with `docker build -t ml-hygiene .`.
 
 ## License
