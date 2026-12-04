@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.idea/
+.vscode/
+
+# ML artifacts (so the repo passes its own MLH-011)
+data/
+checkpoints/
+wandb/
+mlruns/
+*.ckpt
+.ipynb_checkpoints/
