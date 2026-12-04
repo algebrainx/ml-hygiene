@@ -7,6 +7,7 @@ machine-learning projects. Python standard library only (3.8+).
 Usage:
     python mlhygiene.py [path] [--format text|json] [--fail-on error|warn|none]
                         [--exclude GLOB] [--list-checks]
+    python mlhygiene.py --files FILE [FILE ...]     (per-file checks only; pre-commit)
 
 Suppress a finding on one line with a trailing comment:  # mlhygiene:ignore
 (optionally restricted:  # mlhygiene:ignore MLH-002).
@@ -669,11 +670,29 @@ def check_large_artifacts(root, tracked, ctx):
 
 # --------------------------------------------------------------------------- scan
 
-def scan(path, excludes=None):
-    """Scan path. Returns (findings, files_scanned, root)."""
+def scan(path, excludes=None, only=None):
+    """Scan path. Returns (findings, files_scanned, root).
+
+    ``only`` is an optional list of file paths (relative to ``path``, which must
+    then be a directory). Just those files get the per-file checks; project-level
+    checks (missing seed, .gitignore, python version, large tracked files) are
+    skipped because a subset cannot answer them (this is what pre-commit passes).
+    """
     path = os.path.abspath(path)
     ctx = Ctx()
-    if os.path.isfile(path):
+    if only is not None:
+        root = path
+        patterns = list(excludes or []) + read_ignore_file(root)
+        files = []
+        for f in only:
+            rel = os.path.relpath(os.path.abspath(os.path.join(root, f)), root).replace(os.sep, "/")
+            if (rel.startswith("../") or in_skip_dir(rel) or excluded(rel, patterns)
+                    or not os.path.isfile(os.path.join(root, rel))):
+                continue
+            files.append(rel)
+        files = sorted(set(files))
+        tracked = None
+    elif os.path.isfile(path):
         root = os.path.dirname(path)
         files = [os.path.basename(path)]
         tracked = None
@@ -684,7 +703,8 @@ def scan(path, excludes=None):
         files, tracked = collect(root, patterns)
 
     srcs = []
-    lockfile = any(os.path.basename(f).lower() in LOCKFILES for f in files)
+    lockfile = any(os.path.basename(f).lower() in LOCKFILES
+                   for f in (os.listdir(root) if only is not None else files))
     reqs = []
     notebooks = False
     for rel in files:
@@ -740,14 +760,14 @@ def scan(path, excludes=None):
         ctx.project_is_ml = True
 
     # MLH-001 project-level
-    if ctx.first_ml_import is not None and not ctx.seed_found:
+    if ctx.first_ml_import is not None and not ctx.seed_found and only is None:
         src, line, mod = ctx.first_ml_import
         ctx.emit(src, line, "MLH-001", "project imports '%s' but never sets a random seed" % mod)
 
-    if ctx.project_is_ml and os.path.isdir(path):
+    if ctx.project_is_ml and os.path.isdir(path) and only is None:
         check_gitignore(root, files, ctx)
         check_python_version(root, files, ctx)
-    if tracked is not None and os.path.isdir(path):
+    if tracked is not None and os.path.isdir(path) and only is None:
         check_large_artifacts(root, tracked, ctx)
 
     findings = sorted(ctx.findings, key=lambda f: (f.file, f.line or 0, f.id))
@@ -799,7 +819,11 @@ def should_fail(findings, fail_on):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="mlhygiene",
                                  description="Linter for ML reproducibility, data leakage and hygiene.")
-    ap.add_argument("path", nargs="?", default=".", help="project directory or file (default: .)")
+    ap.add_argument("path", nargs="*", default=["."],
+                    help="project directory or file (default: .); with --files, a list of files")
+    ap.add_argument("--files", action="store_true",
+                    help="treat the paths as a list of files (relative to the current directory) and "
+                         "check only those, without project-level checks; used by pre-commit")
     ap.add_argument("--format", choices=["text", "json"], default="text")
     ap.add_argument("--fail-on", choices=["error", "warn", "none"], default="error",
                     help="exit 1 when a finding of this severity or higher exists (default: error)")
@@ -813,10 +837,17 @@ def main(argv=None):
         for cid in sorted(CHECKS):
             print("%s  %-5s  %s" % (cid, CHECKS[cid][0], CHECKS[cid][1]))
         return 0
-    if not os.path.exists(args.path):
-        print("mlhygiene: path not found: %s" % args.path, file=sys.stderr)
-        return 2
-    findings, nfiles, root = scan(args.path, args.exclude)
+    if args.files:
+        paths = [p for p in args.path if p != "."] if args.path == ["."] else args.path
+        findings, nfiles, root = scan(os.getcwd(), args.exclude, only=paths)
+    else:
+        if len(args.path) != 1:
+            print("mlhygiene: expected one path (use --files for a list of files)", file=sys.stderr)
+            return 2
+        if not os.path.exists(args.path[0]):
+            print("mlhygiene: path not found: %s" % args.path[0], file=sys.stderr)
+            return 2
+        findings, nfiles, root = scan(args.path[0], args.exclude)
     if args.format == "json":
         print(format_json(findings, nfiles, root))
     else:

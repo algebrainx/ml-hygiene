@@ -47,3 +47,16 @@ Heuristischer Linter, keine Datenflussanalyse: MLH-003 arbeitet pro Datei und an
 ## Lizenz
 
 MIT, siehe [LICENSE](LICENSE).
+
+## pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/algebrainx/ml-hygiene
+    rev: main   # im Ernstfall Tag oder Commit-SHA pinnen
+    hooks:
+      - id: ml-hygiene
+```
+
+Der Hook ruft `mlhygiene --files <gestagte Dateien>` auf: nur die genannten Dateien bekommen die Datei-Checks, Projekt-Checks
+(Seed, `.gitignore`, Python-Version, große Dateien) laufen weiterhin per `python mlhygiene.py .` in der CI.

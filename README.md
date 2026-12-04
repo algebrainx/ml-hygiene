@@ -49,6 +49,7 @@ hygiene score: 8/100
 
 ```text
 python mlhygiene.py [path] [--format text|json] [--fail-on error|warn|none] [--exclude GLOB]
+python mlhygiene.py --files FILE [FILE ...]
 ```
 
 | Option | Meaning |
@@ -57,6 +58,7 @@ python mlhygiene.py [path] [--format text|json] [--fail-on error|warn|none] [--e
 | `--format text\|json` | Human-readable report (default) or machine-readable JSON. |
 | `--fail-on error\|warn\|none` | Exit 1 if a finding of this severity or higher exists. Default `error`. `info` never fails. |
 | `--exclude GLOB` | Skip matching paths (repeatable), e.g. `--exclude "legacy/*"`. |
+| `--files` | Treat the arguments as a list of files and check only those (no project-level checks). Used by the pre-commit hook. |
 | `--list-checks` | Print all check ids and exit. |
 
 Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` bad path.
@@ -90,6 +92,21 @@ model = KMeans(n_clusters=3)  # mlhygiene:ignore MLH-002
 
 Score: `100 - (15 per error + 5 per warning + 1 per info)`, floored at 0.
 
+## pre-commit
+
+The repo ships a [pre-commit](https://pre-commit.com) hook (`.pre-commit-hooks.yaml`, id `ml-hygiene`). Add it to your `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/algebrainx/ml-hygiene
+    rev: main   # pin a tag or commit SHA in real use
+    hooks:
+      - id: ml-hygiene
+        # args: [--fail-on, warn]
+```
+
+pre-commit installs the tool into its own environment (the repo has a minimal `pyproject.toml` exposing the `mlhygiene` command) and calls `mlhygiene --files <staged files>`. In `--files` mode only the listed files get the per-file checks (pickle, secrets, leakage, notebooks, requirements ...) and project-level checks (missing seed, `.gitignore`, Python version, large tracked files) are skipped, because a handful of staged files cannot answer them. Run those with `python mlhygiene.py .` in CI. `.mlhygieneignore` and `--exclude` still apply. Verified with `pre-commit try-repo`.
+
 ## CI usage
 
 GitHub Actions:
@@ -102,7 +119,7 @@ GitHub Actions:
 - run: python mlhygiene.py . --fail-on error
 ```
 
-Pre-commit style / any CI: `python mlhygiene.py . --format json > mlhygiene.json` and inspect `findings`.
+Any CI: `python mlhygiene.py . --format json > mlhygiene.json` and inspect `findings`.
 
 JSON shape:
 
