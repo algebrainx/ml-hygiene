@@ -1,0 +1,7 @@
+- id: ml-hygiene
+  name: ml-hygiene
+  description: Lint ML reproducibility, data leakage and repository hygiene in the staged files.
+  entry: mlhygiene --files
+  language: python
+  files: '(\.(py|ipynb|ya?ml|json|toml|cfg|ini|env|sh|txt)|(^|/)\.env[^/]*)$'
+  require_serial: true
