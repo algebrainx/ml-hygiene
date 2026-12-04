@@ -559,6 +559,65 @@ class TestCli(Base):
             self.assertIn("MLH-%03d" % i, out)
 
 
+class TestFilesMode(Base):
+    def setUp(self):
+        self._cwd = os.getcwd()
+        self.addCleanup(os.chdir, self._cwd)
+
+    def test_only_listed_files_are_scanned(self):
+        p = self.project({"bad.py": "import pickle\nx = pickle.load(f)\n",
+                          "other.py": "import pickle\ny = pickle.load(f)\n"})
+        findings, n, _ = mlhygiene.scan(p.dir, only=["bad.py"])
+        self.assertEqual(n, 1)
+        self.assertEqual({f.file for f in findings}, {"bad.py"})
+
+    def test_project_level_checks_skipped(self):
+        p = self.project({"train.py": "import numpy as np\nimport torch\n",
+                          "requirements.txt": "torch\n", "poetry.lock": ""})
+        ids = [f.id for f in mlhygiene.scan(p.dir, only=["train.py", "requirements.txt"])[0]]
+        self.assertNotIn("MLH-001", ids)
+        self.assertNotIn("MLH-007", ids)  # lockfile exists in the project root
+        self.assertNotIn("MLH-008", ids)
+
+    def test_missing_skipped_and_excluded_files_ignored(self):
+        p = self.project({"a.py": "import pickle\nx = pickle.load(f)\n",
+                          "venv/b.py": "import pickle\nx = pickle.load(f)\n"})
+        findings, n, _ = mlhygiene.scan(p.dir, only=["gone.py", "venv/b.py", "../x.py"])
+        self.assertEqual((n, findings), (0, []))
+        findings, n, _ = mlhygiene.scan(p.dir, ["a.py"], only=["a.py"])
+        self.assertEqual(n, 0)
+
+    def test_cli_files_flag(self):
+        p = self.project({"a.py": "import pickle\nx = pickle.load(f)\n", "ok.py": "x = 1\n"})
+        os.chdir(p.dir)
+        code, out = run_cli(["--files", "ok.py"])
+        self.assertEqual(code, 0)
+        code, out = run_cli(["--files", "ok.py", "a.py"])
+        self.assertEqual(code, 1)
+        self.assertIn("a.py", out)
+
+    def test_cli_files_flag_without_files_is_ok(self):
+        p = self.project({"a.py": "import pickle\nx = pickle.load(f)\n"})
+        os.chdir(p.dir)
+        self.assertEqual(run_cli(["--files"])[0], 0)
+
+    def test_multiple_paths_without_files_flag_is_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = mlhygiene.main(["a.py", "b.py"])
+        self.assertEqual(code, 2)
+
+
+class TestPreCommitConfig(unittest.TestCase):
+    def test_hook_definition(self):
+        text = open(os.path.join(ROOT, ".pre-commit-hooks.yaml"), encoding="utf-8").read()
+        self.assertIn("id: ml-hygiene", text)
+        self.assertIn("language: python", text)
+        self.assertIn("entry: mlhygiene --files", text)
+        pp = open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8").read()
+        self.assertIn('mlhygiene = "mlhygiene:main"', pp)
+
+
 class TestSelfScan(unittest.TestCase):
     def test_own_repo_has_no_errors_or_warnings(self):
         findings = mlhygiene.scan(ROOT)[0]
