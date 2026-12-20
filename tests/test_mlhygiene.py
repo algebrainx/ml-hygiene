@@ -601,6 +601,27 @@ class TestFilesMode(Base):
         os.chdir(p.dir)
         self.assertEqual(run_cli(["--files"])[0], 0)
 
+    def test_ignore_and_select(self):
+        p = self.project({"a.py": "import pickle\nx = pickle.load(f)\nimport numpy\n"})
+        code, out = run_cli([p.dir, "--format", "json"])
+        ids = {f["id"] for f in json.loads(out)["findings"]}
+        self.assertIn("MLH-004", ids)
+        self.assertIn("MLH-001", ids)
+        code, out = run_cli([p.dir, "--format", "json", "--ignore", "mlh-004, MLH-008"])
+        ids = {f["id"] for f in json.loads(out)["findings"]}
+        self.assertNotIn("MLH-004", ids)
+        self.assertIn("MLH-001", ids)
+        self.assertEqual(code, 0)  # the only error was ignored
+        code, out = run_cli([p.dir, "--format", "json", "--select", "MLH-001"])
+        self.assertEqual({f["id"] for f in json.loads(out)["findings"]}, {"MLH-001"})
+
+    def test_unknown_id_is_usage_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = mlhygiene.main(["--ignore", "MLH-999"])
+        self.assertEqual(code, 2)
+        self.assertIn("MLH-999", err.getvalue())
+
     def test_multiple_paths_without_files_flag_is_error(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):

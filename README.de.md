@@ -14,12 +14,13 @@ python ml-hygiene/mlhygiene.py pfad/zum/projekt
 ## Benutzung
 
 ```text
-python mlhygiene.py [pfad] [--format text|json] [--fail-on error|warn|none] [--exclude GLOB]
+python mlhygiene.py [pfad] [--format text|json] [--fail-on error|warn|none] [--exclude GLOB] [--ignore IDS] [--select IDS]
 ```
 
 - Exit-Code 1, wenn ein Fund mit mindestens der Schwere von `--fail-on` existiert (Standard: `error`), 2 bei ungueltigem Pfad.
 - Einzelne Zeilen ausnehmen: `# mlhygiene:ignore` (optional mit Id, z. B. `# mlhygiene:ignore MLH-002`).
 - Weitere Ausschluesse: `--exclude` oder Datei `.mlhygieneignore` im Projektstamm.
+- Einzelne Pruefungen: `--ignore MLH-005,MLH-008` blendet Check-IDs aus (auch beim Exit-Code), `--select MLH-001` zeigt nur diese.
 - Am Ende steht ein Hygiene-Score von 0-100.
 
 ## Pruefungen

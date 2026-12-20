@@ -809,6 +809,25 @@ def format_json(findings, nfiles, root):
     }, indent=2)
 
 
+def parse_ids(values):
+    """Turn ["MLH-001,mlh-002", "MLH-003"] into a set of upper-case ids; unknown ids are an error."""
+    ids = set()
+    for v in values:
+        for part in v.split(","):
+            part = part.strip().upper()
+            if not part:
+                continue
+            if part not in CHECKS:
+                raise ValueError("unknown check id: %s (see --list-checks)" % part)
+            ids.add(part)
+    return ids
+
+
+def filter_findings(findings, select=(), ignore=()):
+    """Keep findings whose id is in select (when given) and not in ignore."""
+    return [f for f in findings if (not select or f.id in select) and f.id not in ignore]
+
+
 def should_fail(findings, fail_on):
     if fail_on == "none":
         return False
@@ -829,10 +848,20 @@ def main(argv=None):
                     help="exit 1 when a finding of this severity or higher exists (default: error)")
     ap.add_argument("--exclude", action="append", default=[], metavar="GLOB",
                     help="glob of paths to skip (repeatable)")
+    ap.add_argument("--ignore", action="append", default=[], metavar="IDS",
+                    help="comma-separated check ids to drop from the report, e.g. MLH-005,MLH-008 (repeatable)")
+    ap.add_argument("--select", action="append", default=[], metavar="IDS",
+                    help="report only these check ids (comma-separated, repeatable)")
     ap.add_argument("--list-checks", action="store_true", help="print all check ids and exit")
     ap.add_argument("--version", action="version", version="ml-hygiene " + __version__)
     args = ap.parse_args(argv)
 
+    try:
+        ignore = parse_ids(args.ignore)
+        select = parse_ids(args.select)
+    except ValueError as e:
+        print("mlhygiene: %s" % e, file=sys.stderr)
+        return 2
     if args.list_checks:
         for cid in sorted(CHECKS):
             print("%s  %-5s  %s" % (cid, CHECKS[cid][0], CHECKS[cid][1]))
@@ -848,6 +877,7 @@ def main(argv=None):
             print("mlhygiene: path not found: %s" % args.path[0], file=sys.stderr)
             return 2
         findings, nfiles, root = scan(args.path[0], args.exclude)
+    findings = filter_findings(findings, select, ignore)
     if args.format == "json":
         print(format_json(findings, nfiles, root))
     else:

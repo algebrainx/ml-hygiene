@@ -48,7 +48,7 @@ hygiene score: 8/100
 ## Usage
 
 ```text
-python mlhygiene.py [path] [--format text|json] [--fail-on error|warn|none] [--exclude GLOB]
+python mlhygiene.py [path] [--format text|json] [--fail-on error|warn|none] [--exclude GLOB] [--ignore IDS] [--select IDS]
 python mlhygiene.py --files FILE [FILE ...]
 ```
 
@@ -59,6 +59,8 @@ python mlhygiene.py --files FILE [FILE ...]
 | `--fail-on error\|warn\|none` | Exit 1 if a finding of this severity or higher exists. Default `error`. `info` never fails. |
 | `--exclude GLOB` | Skip matching paths (repeatable), e.g. `--exclude "legacy/*"`. |
 | `--files` | Treat the arguments as a list of files and check only those (no project-level checks). Used by the pre-commit hook. |
+| `--ignore IDS` | Drop these check ids from the report and the exit code, e.g. `--ignore MLH-005,MLH-008` (repeatable, case-insensitive). |
+| `--select IDS` | Report only these check ids. |
 | `--list-checks` | Print all check ids and exit. |
 
 Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` bad path.
